@@ -19,6 +19,7 @@ export type Expense = {
   description: string;
   amount: number;
   paidBy: string;
+  sharedWith: string[];
 };
 
 export default function Home() {

@@ -16,7 +16,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { CoinsIcon, HandHeartIcon, UsersIcon } from '../icons';
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from '../ui/separator';
-import { CheckCircle2, Copy, Pencil, Trash2 } from 'lucide-react';
+import { CheckCircle2, Copy, Pencil, Trash2, CheckSquare, Square } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Dialog,
@@ -39,6 +39,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { Checkbox } from '../ui/checkbox';
 
 
 type ExpenseManagerProps = {
@@ -54,41 +55,45 @@ const expenseSchema = z.object({
   description: z.string().min(1, 'Description is required.'),
   amount: z.coerce.number().positive('Amount must be positive.'),
   paidBy: z.string().min(1, 'Please select who paid.'),
+  sharedWith: z.array(z.string()).min(1, 'Expense must be shared with at least one friend.')
 });
 
 function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses: Expense[] }) {
   const [transactions, setTransactions] = useState<{ from: string; to: string; amount: number; paid: boolean }[]>([]);
   const { toast } = useToast();
+  const [totalExpense, setTotalExpense] = useState(0);
 
   useEffect(() => {
-    if (expenses.length === 0) {
+    if (friends.length === 0) {
       setTransactions([]);
       return;
     }
 
-    const totalExpense = expenses.reduce((sum, exp) => sum + exp.amount, 0);
-    const numFriends = friends.length;
-    const sharePerPerson = totalExpense / numFriends;
-
     const balances = new Map<string, number>();
     friends.forEach(friend => balances.set(friend.id, 0));
-    expenses.forEach(expense => {
-      balances.set(expense.paidBy, (balances.get(expense.paidBy) || 0) + expense.amount);
-    });
 
-    const finalBalances = new Map<string, number>();
-    friends.forEach(friend => {
-      const paid = balances.get(friend.id) || 0;
-      finalBalances.set(friend.id, paid - sharePerPerson);
+    let currentTotalExpense = 0;
+    expenses.forEach(expense => {
+      currentTotalExpense += expense.amount;
+      const sharePerPerson = expense.amount / expense.sharedWith.length;
+      
+      // Credit the payer
+      balances.set(expense.paidBy, (balances.get(expense.paidBy) || 0) + expense.amount);
+      
+      // Debit the sharers
+      expense.sharedWith.forEach(friendId => {
+        balances.set(friendId, (balances.get(friendId) || 0) - sharePerPerson);
+      });
     });
+    setTotalExpense(currentTotalExpense);
 
     const debtors = friends
-      .filter(f => (finalBalances.get(f.id) || 0) < -0.01)
-      .map(f => ({ ...f, amount: finalBalances.get(f.id) || 0 }));
+      .filter(f => (balances.get(f.id) || 0) < -0.01)
+      .map(f => ({ id: f.id, name: f.name, amount: balances.get(f.id) || 0 }));
     
     const creditors = friends
-      .filter(f => (finalBalances.get(f.id) || 0) > 0.01)
-      .map(f => ({ ...f, amount: finalBalances.get(f.id) || 0 }));
+      .filter(f => (balances.get(f.id) || 0) > 0.01)
+      .map(f => ({ id: f.id, name: f.name, amount: balances.get(f.id) || 0 }));
 
     const newTransactions: { from: string; to: string; amount: number; paid: boolean }[] = [];
 
@@ -161,18 +166,12 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
     );
   }
 
-  const totalExpense = expenses.reduce((sum, exp) => sum + exp.amount, 0);
-  const sharePerPerson = totalExpense / friends.length;
-
   return (
     <div className="space-y-6">
       <div className="text-center">
         <p className="text-muted-foreground">Total Expenses</p>
         <p className="text-4xl font-bold font-headline text-primary">
           ₱{totalExpense.toFixed(2)}
-        </p>
-        <p className="text-muted-foreground mt-2">
-          That's ₱{sharePerPerson.toFixed(2)} per person.
         </p>
       </div>
       <Separator />
@@ -234,14 +233,16 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
 
 function EditExpenseForm({ expense, friends, updateExpense, onFinished }: { expense: Expense, friends: Friend[], updateExpense: (expense: Expense) => void, onFinished: () => void }) {
   const { toast } = useToast();
-  const { control, handleSubmit, formState: { errors } } = useForm({
+  const { control, handleSubmit, formState: { errors }, watch, setValue } = useForm<z.infer<typeof expenseSchema>>({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
       description: expense.description,
       amount: expense.amount,
       paidBy: expense.paidBy,
+      sharedWith: expense.sharedWith || friends.map(f => f.id)
     },
   });
+  const sharedWith = watch('sharedWith', []);
 
   const onSubmit = (data: z.infer<typeof expenseSchema>) => {
     updateExpense({ ...expense, ...data });
@@ -296,6 +297,28 @@ function EditExpenseForm({ expense, friends, updateExpense, onFinished }: { expe
           {errors.paidBy && <p className="text-sm text-destructive">{errors.paidBy.message}</p>}
         </div>
       </div>
+      <div className="space-y-2">
+        <Label>Shared with</Label>
+        <div className="grid grid-cols-2 gap-2">
+          {friends.map(friend => (
+            <label key={friend.id} className="flex items-center gap-2 p-2 rounded-md hover:bg-accent/50 transition-colors">
+              <Checkbox
+                id={`edit-share-${friend.id}`}
+                checked={sharedWith.includes(friend.id)}
+                onCheckedChange={(checked) => {
+                  const currentShared = sharedWith;
+                  const newShared = checked
+                    ? [...currentShared, friend.id]
+                    : currentShared.filter(id => id !== friend.id);
+                  setValue('sharedWith', newShared, { shouldValidate: true });
+                }}
+              />
+              <span className="font-medium">{friend.name}</span>
+            </label>
+          ))}
+        </div>
+        {errors.sharedWith && <p className="text-sm text-destructive">{errors.sharedWith.message}</p>}
+      </div>
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button" variant="ghost">Cancel</Button>
@@ -308,14 +331,17 @@ function EditExpenseForm({ expense, friends, updateExpense, onFinished }: { expe
 
 export function ExpenseManager({ friends, expenses, addExpense, updateExpense, removeExpense, reset }: ExpenseManagerProps) {
   const { toast } = useToast();
-  const { control, handleSubmit, reset: resetForm, formState: { errors } } = useForm({
+  const { control, handleSubmit, reset: resetForm, formState: { errors }, watch, setValue } = useForm<z.infer<typeof expenseSchema>>({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
       description: '',
       amount: '' as any,
       paidBy: '',
+      sharedWith: friends.map(f => f.id)
     },
   });
+  
+  const sharedWith = watch('sharedWith', friends.map(f => f.id));
 
   const onSubmit = (data: z.infer<typeof expenseSchema>) => {
     addExpense(data);
@@ -323,7 +349,12 @@ export function ExpenseManager({ friends, expenses, addExpense, updateExpense, r
       title: "Expense Added! 💖",
       description: `${data.description} for ₱${data.amount} has been added.`,
     });
-    resetForm();
+    resetForm({
+      description: '',
+      amount: '' as any,
+      paidBy: '',
+      sharedWith: friends.map(f => f.id)
+    });
   };
 
   const getFriendName = (id: string) => friends.find(f => f.id === id)?.name || 'A friend';
@@ -336,6 +367,12 @@ export function ExpenseManager({ friends, expenses, addExpense, updateExpense, r
     });
   }
   
+  const isAllSelected = sharedWith.length === friends.length;
+  const toggleSelectAll = () => {
+    const allFriendIds = friends.map(f => f.id);
+    setValue('sharedWith', isAllSelected ? [] : allFriendIds, { shouldValidate: true });
+  }
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
       <div className="space-y-8">
@@ -374,7 +411,7 @@ export function ExpenseManager({ friends, expenses, addExpense, updateExpense, r
                     name="paidBy"
                     control={control}
                     render={({ field }) => (
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <Select onValueChange={field.onChange} value={field.value}>
                         <SelectTrigger id="paidBy">
                           <SelectValue placeholder="Select a friend" />
                         </SelectTrigger>
@@ -391,6 +428,44 @@ export function ExpenseManager({ friends, expenses, addExpense, updateExpense, r
                   {errors.paidBy && <p className="text-sm text-destructive">{errors.paidBy.message}</p>}
                 </div>
               </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <Label>Shared with</Label>
+                  <Button type="button" variant="link" size="sm" onClick={toggleSelectAll} className="p-0 h-auto">
+                    {isAllSelected ? <Square className="mr-2" /> : <CheckSquare className="mr-2" />}
+                    {isAllSelected ? "Deselect All" : "Select All"}
+                  </Button>
+                </div>
+                <div className="grid grid-cols-2 gap-2 p-2 rounded-md border">
+                   <Controller
+                    name="sharedWith"
+                    control={control}
+                    render={() => (
+                      <>
+                        {friends.map(friend => (
+                          <label key={friend.id} className="flex items-center gap-2 p-2 rounded-md hover:bg-accent/50 transition-colors">
+                            <Checkbox
+                              id={`share-${friend.id}`}
+                              checked={sharedWith.includes(friend.id)}
+                              onCheckedChange={(checked) => {
+                                const currentShared = sharedWith;
+                                const newShared = checked
+                                  ? [...currentShared, friend.id]
+                                  : currentShared.filter(id => id !== friend.id);
+                                setValue('sharedWith', newShared, { shouldValidate: true });
+                              }}
+                            />
+                            <span className="font-medium">{friend.name}</span>
+                          </label>
+                        ))}
+                      </>
+                    )}
+                  />
+                </div>
+                 {errors.sharedWith && <p className="text-sm text-destructive">{errors.sharedWith.message}</p>}
+              </div>
+
             </CardContent>
             <CardFooter>
               <Button type="submit" className="w-full">Add Expense</Button>
@@ -421,7 +496,7 @@ export function ExpenseManager({ friends, expenses, addExpense, updateExpense, r
                       >
                           <div className="flex-1 overflow-hidden">
                               <p className="font-medium truncate">{expense.description}</p>
-                              <p className="text-sm text-muted-foreground">Paid by {getFriendName(expense.paidBy)}</p>
+                              <p className="text-sm text-muted-foreground">Paid by {getFriendName(expense.paidBy)} for {expense.sharedWith.length} people</p>
                           </div>
                           <div className="flex items-center gap-2 ml-4">
                             <p className="font-bold text-primary">₱{expense.amount.toFixed(2)}</p>
