@@ -3,7 +3,7 @@ import './globals.css';
 import { Toaster } from "@/components/ui/toaster"
 
 export const metadata: Metadata = {
-  title: 'Share Smiles',
+  title: 'DivvyApp',
   description: 'An app that helps you split expenses with friends.',
 };
 

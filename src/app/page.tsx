@@ -66,7 +66,7 @@ export default function Home() {
                     <LogoIcon className="h-8 w-8 text-primary" />
                 </div>
                 <h1 className="text-2xl md:text-3xl font-bold font-headline text-primary-foreground/80 tracking-tight">
-                    Share Smiles
+                    DivvyApp
                 </h1>
             </div>
             {step > 1 && (
