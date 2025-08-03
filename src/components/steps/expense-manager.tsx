@@ -1,0 +1,278 @@
+'use client';
+
+import type { Friend, Expense } from '@/app/page';
+import { useState } from 'react';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
+import { motion } from 'framer-motion';
+
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { CoinsIcon, HandHeartIcon, UsersIcon } from '../icons';
+import { useToast } from '@/hooks/use-toast';
+import { Separator } from '../ui/separator';
+
+type ExpenseManagerProps = {
+  friends: Friend[];
+  expenses: Expense[];
+  addExpense: (expense: Omit<Expense, 'id'>) => void;
+  reset: () => void;
+};
+
+const expenseSchema = z.object({
+  description: z.string().min(1, 'Description is required.'),
+  amount: z.coerce.number().positive('Amount must be positive.'),
+  paidBy: z.string().min(1, 'Please select who paid.'),
+});
+
+function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses: Expense[] }) {
+  if (expenses.length === 0) {
+    return (
+      <div className="text-center text-muted-foreground py-10">
+        <CoinsIcon className="mx-auto h-12 w-12 text-muted-foreground/50 mb-4" />
+        Add an expense to see the magic happen!
+      </div>
+    );
+  }
+
+  const totalExpense = expenses.reduce((sum, exp) => sum + exp.amount, 0);
+  const numFriends = friends.length;
+  const sharePerPerson = totalExpense / numFriends;
+
+  const balances = new Map<string, number>();
+  friends.forEach(friend => balances.set(friend.id, 0));
+  expenses.forEach(expense => {
+    balances.set(expense.paidBy, (balances.get(expense.paidBy) || 0) + expense.amount);
+  });
+
+  const finalBalances = new Map<string, number>();
+  friends.forEach(friend => {
+    const paid = balances.get(friend.id) || 0;
+    finalBalances.set(friend.id, paid - sharePerPerson);
+  });
+
+  const debtors = friends
+    .filter(f => (finalBalances.get(f.id) || 0) < -0.01)
+    .map(f => ({ ...f, amount: finalBalances.get(f.id) || 0 }));
+  
+  const creditors = friends
+    .filter(f => (finalBalances.get(f.id) || 0) > 0.01)
+    .map(f => ({ ...f, amount: finalBalances.get(f.id) || 0 }));
+
+  const transactions: { from: string; to: string; amount: number }[] = [];
+
+  let debtorIndex = 0;
+  let creditorIndex = 0;
+
+  while (debtorIndex < debtors.length && creditorIndex < creditors.length) {
+    const debtor = debtors[debtorIndex];
+    const creditor = creditors[creditorIndex];
+    const amountToTransfer = Math.min(-debtor.amount, creditor.amount);
+
+    if (amountToTransfer > 0.01) {
+      transactions.push({
+        from: debtor.id,
+        to: creditor.id,
+        amount: amountToTransfer,
+      });
+
+      debtor.amount += amountToTransfer;
+      creditor.amount -= amountToTransfer;
+    }
+
+    if (Math.abs(debtor.amount) < 0.01) {
+      debtorIndex++;
+    }
+    if (Math.abs(creditor.amount) < 0.01) {
+      creditorIndex++;
+    }
+  }
+
+  const getFriendName = (id: string) => friends.find(f => f.id === id)?.name || 'Someone';
+
+  return (
+    <div className="space-y-6">
+      <div className="text-center">
+        <p className="text-muted-foreground">Total Expenses</p>
+        <p className="text-4xl font-bold font-headline text-primary">
+          ${totalExpense.toFixed(2)}
+        </p>
+        <p className="text-muted-foreground mt-2">
+          That's ${sharePerPerson.toFixed(2)} per person.
+        </p>
+      </div>
+      <Separator />
+      <div>
+        <h3 className="text-lg font-semibold text-center mb-4">How to Settle Up</h3>
+        {transactions.length === 0 ? (
+          <div className="text-center text-muted-foreground p-4 bg-accent/50 rounded-lg">
+            <p className="font-medium text-lg">Everyone is settled up! 🎉</p>
+            <p>No payments needed.</p>
+          </div>
+        ) : (
+          <ul className="space-y-3">
+            {transactions.map((t, i) => (
+              <motion.li 
+                key={i}
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.3, delay: i * 0.1 }}
+                className="flex items-center justify-between bg-background p-3 rounded-lg shadow-sm border"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-primary">{getFriendName(t.from)}</span>
+                  <span>pays</span>
+                  <span className="font-medium text-primary">{getFriendName(t.to)}</span>
+                </div>
+                <span className="font-bold text-lg text-primary">${t.amount.toFixed(2)}</span>
+              </motion.li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ExpenseManager({ friends, expenses, addExpense, reset }: ExpenseManagerProps) {
+  const { toast } = useToast();
+  const { control, handleSubmit, reset: resetForm, formState: { errors } } = useForm({
+    resolver: zodResolver(expenseSchema),
+    defaultValues: {
+      description: '',
+      amount: '' as any,
+      paidBy: '',
+    },
+  });
+
+  const onSubmit = (data: z.infer<typeof expenseSchema>) => {
+    addExpense(data);
+    toast({
+      title: "Expense Added! 💖",
+      description: `${data.description} for $${data.amount} has been added.`,
+    });
+    resetForm();
+  };
+
+  const getFriendName = (id: string) => friends.find(f => f.id === id)?.name || 'A friend';
+  
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+      <div className="space-y-8">
+        <Card className="shadow-lg animate-in fade-in-0 slide-in-from-bottom-5 duration-500">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CoinsIcon className="h-6 w-6 text-primary" />
+              Add an Expense
+            </CardTitle>
+            <CardDescription>Log what you paid for. We'll do the math!</CardDescription>
+          </CardHeader>
+          <form onSubmit={handleSubmit(onSubmit)}>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="description">What was it for?</Label>
+                <Controller
+                  name="description"
+                  control={control}
+                  render={({ field }) => <Input id="description" placeholder="e.g., Dinner, tickets, snacks" {...field} />}
+                />
+                {errors.description && <p className="text-sm text-destructive">{errors.description.message}</p>}
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="amount">Amount ($)</Label>
+                  <Controller
+                    name="amount"
+                    control={control}
+                    render={({ field }) => <Input id="amount" type="number" placeholder="0.00" step="0.01" {...field} />}
+                  />
+                  {errors.amount && <p className="text-sm text-destructive">{errors.amount.message}</p>}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="paidBy">Who paid?</Label>
+                  <Controller
+                    name="paidBy"
+                    control={control}
+                    render={({ field }) => (
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <SelectTrigger id="paidBy">
+                          <SelectValue placeholder="Select a friend" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {friends.map(friend => (
+                            <SelectItem key={friend.id} value={friend.id}>
+                              {friend.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  {errors.paidBy && <p className="text-sm text-destructive">{errors.paidBy.message}</p>}
+                </div>
+              </div>
+            </CardContent>
+            <CardFooter>
+              <Button type="submit" className="w-full">Add Expense</Button>
+            </CardFooter>
+          </form>
+        </Card>
+
+        <Card className="shadow-lg animate-in fade-in-0 slide-in-from-bottom-5 duration-700">
+          <CardHeader>
+             <CardTitle className="flex items-center gap-2">
+              <UsersIcon className="h-6 w-6 text-primary" />
+              Expense Log
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-64">
+              {expenses.length === 0 ? (
+                <p className="text-center text-muted-foreground pt-10">No expenses added yet.</p>
+              ) : (
+                <ul className="space-y-3 pr-4">
+                    {expenses.map((expense, i) => (
+                        <motion.li 
+                          key={expense.id}
+                          initial={{ opacity: 0, y: -10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.3, delay: i * 0.05 }}
+                          className="flex justify-between items-center bg-accent/30 p-3 rounded-lg"
+                        >
+                            <div>
+                                <p className="font-medium">{expense.description}</p>
+                                <p className="text-sm text-muted-foreground">Paid by {getFriendName(expense.paidBy)}</p>
+                            </div>
+                            <p className="font-bold text-primary">${expense.amount.toFixed(2)}</p>
+                        </motion.li>
+                    ))}
+                </ul>
+              )}
+            </ScrollArea>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="shadow-lg sticky top-8 animate-in fade-in-0 slide-in-from-bottom-5 duration-900">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <HandHeartIcon className="h-6 w-6 text-primary" />
+            The Sweet Summary
+          </CardTitle>
+          <CardDescription>Here's the breakdown of who owes who.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <SettlementSummary friends={friends} expenses={expenses} />
+        </CardContent>
+        <CardFooter className="flex-col">
+          <Button onClick={reset} variant="destructive" className="w-full">Start Over</Button>
+        </CardFooter>
+      </Card>
+    </div>
+  );
+}

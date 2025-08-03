@@ -1,3 +1,96 @@
+'use client';
+
+import { useState } from 'react';
+import { FriendCountStep } from '@/components/steps/friend-count-step';
+import { NameCollectionStep } from '@/components/steps/name-collection-step';
+import { ExpenseManager } from '@/components/steps/expense-manager';
+import { LogoIcon } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { AnimatePresence, motion } from 'framer-motion';
+
+export type Friend = {
+  id: string;
+  name: string;
+};
+
+export type Expense = {
+  id: string;
+  description: string;
+  amount: number;
+  paidBy: string;
+};
+
 export default function Home() {
-  return <></>;
+  const [step, setStep] = useState(1);
+  const [friends, setFriends] = useState<Friend[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+
+  const handleSetFriendCount = (count: number) => {
+    const newFriends = Array.from({ length: count }, (_, i) => ({ id: `friend-${i}`, name: '' }));
+    setFriends(newFriends);
+    setStep(2);
+  };
+
+  const handleSetFriendNames = (updatedFriends: Friend[]) => {
+    setFriends(updatedFriends);
+    setStep(3);
+  };
+
+  const handleAddExpense = (expense: Omit<Expense, 'id'>) => {
+    setExpenses([...expenses, { ...expense, id: `expense-${Date.now()}` }]);
+  };
+
+  const handleReset = () => {
+    setStep(1);
+    setFriends([]);
+    setExpenses([]);
+  };
+  
+  const handleBack = () => {
+    if (step > 1) {
+      setStep(step - 1);
+    }
+  };
+
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center p-4 sm:p-8 bg-gradient-to-br from-background via-rose-50 to-accent/20">
+      <div className="w-full max-w-7xl mx-auto">
+        <header className="flex justify-between items-center w-full mb-8">
+            <div className="flex items-center gap-3">
+                <div className="bg-white rounded-full p-2 shadow-md">
+                    <LogoIcon className="h-8 w-8 text-primary" />
+                </div>
+                <h1 className="text-2xl md:text-3xl font-bold font-headline text-primary-foreground/80 tracking-tight">
+                    Share Smiles
+                </h1>
+            </div>
+            {step > 1 && (
+              <Button variant="ghost" onClick={handleBack} className="transition-all hover:bg-white/20">Back</Button>
+            )}
+        </header>
+
+        <AnimatePresence mode="wait">
+            <motion.div
+              key={step}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.5, ease: 'easeInOut' }}
+              className="w-full"
+            >
+              {step === 1 && <FriendCountStep setFriendCount={handleSetFriendCount} />}
+              {step === 2 && <NameCollectionStep friends={friends} setFriends={handleSetFriendNames} />}
+              {step === 3 && (
+                <ExpenseManager
+                  friends={friends}
+                  expenses={expenses}
+                  addExpense={handleAddExpense}
+                  reset={handleReset}
+                />
+              )}
+            </motion.div>
+        </AnimatePresence>
+      </div>
+    </main>
+  );
 }
