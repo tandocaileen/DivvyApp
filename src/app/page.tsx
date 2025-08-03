@@ -41,6 +41,14 @@ export default function Home() {
     setExpenses([...expenses, { ...expense, id: `expense-${Date.now()}` }]);
   };
 
+  const handleUpdateExpense = (updatedExpense: Expense) => {
+    setExpenses(expenses.map(exp => exp.id === updatedExpense.id ? updatedExpense : exp));
+  };
+
+  const handleRemoveExpense = (expenseId: string) => {
+    setExpenses(expenses.filter(exp => exp.id !== expenseId));
+  };
+
   const handleReset = () => {
     setStep(1);
     setFriends([]);
@@ -90,6 +98,8 @@ export default function Home() {
                   friends={friends}
                   expenses={expenses}
                   addExpense={handleAddExpense}
+                  updateExpense={handleUpdateExpense}
+                  removeExpense={handleRemoveExpense}
                   reset={handleReset}
                 />
               )}

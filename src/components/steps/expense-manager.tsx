@@ -16,13 +16,37 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { CoinsIcon, HandHeartIcon, UsersIcon } from '../icons';
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from '../ui/separator';
-import { CheckCircle2, Copy } from 'lucide-react';
+import { CheckCircle2, Copy, Pencil, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogClose
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+
 
 type ExpenseManagerProps = {
   friends: Friend[];
   expenses: Expense[];
   addExpense: (expense: Omit<Expense, 'id'>) => void;
+  updateExpense: (expense: Expense) => void;
+  removeExpense: (id: string) => void;
   reset: () => void;
 };
 
@@ -208,7 +232,81 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
   );
 }
 
-export function ExpenseManager({ friends, expenses, addExpense, reset }: ExpenseManagerProps) {
+function EditExpenseForm({ expense, friends, updateExpense, onFinished }: { expense: Expense, friends: Friend[], updateExpense: (expense: Expense) => void, onFinished: () => void }) {
+  const { toast } = useToast();
+  const { control, handleSubmit, formState: { errors } } = useForm({
+    resolver: zodResolver(expenseSchema),
+    defaultValues: {
+      description: expense.description,
+      amount: expense.amount,
+      paidBy: expense.paidBy,
+    },
+  });
+
+  const onSubmit = (data: z.infer<typeof expenseSchema>) => {
+    updateExpense({ ...expense, ...data });
+    toast({
+      title: "Expense Updated!",
+      description: `${data.description} has been updated.`,
+    });
+    onFinished();
+  };
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="edit-description">Description</Label>
+        <Controller
+          name="description"
+          control={control}
+          render={({ field }) => <Input id="edit-description" {...field} />}
+        />
+        {errors.description && <p className="text-sm text-destructive">{errors.description.message}</p>}
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label htmlFor="edit-amount">Amount (₱)</Label>
+          <Controller
+            name="amount"
+            control={control}
+            render={({ field }) => <Input id="edit-amount" type="number" step="0.01" {...field} />}
+          />
+          {errors.amount && <p className="text-sm text-destructive">{errors.amount.message}</p>}
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="edit-paidBy">Paid By</Label>
+          <Controller
+            name="paidBy"
+            control={control}
+            render={({ field }) => (
+              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <SelectTrigger id="edit-paidBy">
+                  <SelectValue placeholder="Select a friend" />
+                </SelectTrigger>
+                <SelectContent>
+                  {friends.map(friend => (
+                    <SelectItem key={friend.id} value={friend.id}>
+                      {friend.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+          {errors.paidBy && <p className="text-sm text-destructive">{errors.paidBy.message}</p>}
+        </div>
+      </div>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="ghost">Cancel</Button>
+        </DialogClose>
+        <Button type="submit">Save Changes</Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+export function ExpenseManager({ friends, expenses, addExpense, updateExpense, removeExpense, reset }: ExpenseManagerProps) {
   const { toast } = useToast();
   const { control, handleSubmit, reset: resetForm, formState: { errors } } = useForm({
     resolver: zodResolver(expenseSchema),
@@ -229,6 +327,14 @@ export function ExpenseManager({ friends, expenses, addExpense, reset }: Expense
   };
 
   const getFriendName = (id: string) => friends.find(f => f.id === id)?.name || 'A friend';
+
+  const handleRemove = (id: string) => {
+    removeExpense(id);
+    toast({
+        title: "Expense Removed",
+        description: "The expense has been removed from the log.",
+    });
+  }
   
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
@@ -306,19 +412,61 @@ export function ExpenseManager({ friends, expenses, addExpense, reset }: Expense
               ) : (
                 <ul className="space-y-3 pr-4">
                     {expenses.map((expense, i) => (
-                        <motion.li 
-                          key={expense.id}
-                          initial={{ opacity: 0, y: -10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.3, delay: i * 0.05 }}
-                          className="flex justify-between items-center bg-accent/30 p-3 rounded-lg"
-                        >
-                            <div>
-                                <p className="font-medium">{expense.description}</p>
-                                <p className="text-sm text-muted-foreground">Paid by {getFriendName(expense.paidBy)}</p>
-                            </div>
+                      <motion.li 
+                        key={expense.id}
+                        initial={{ opacity: 0, y: -10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.3, delay: i * 0.05 }}
+                        className="flex justify-between items-center bg-accent/30 p-3 rounded-lg group"
+                      >
+                          <div className="flex-1 overflow-hidden">
+                              <p className="font-medium truncate">{expense.description}</p>
+                              <p className="text-sm text-muted-foreground">Paid by {getFriendName(expense.paidBy)}</p>
+                          </div>
+                          <div className="flex items-center gap-2 ml-4">
                             <p className="font-bold text-primary">₱{expense.amount.toFixed(2)}</p>
-                        </motion.li>
+                            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <Dialog>
+                                    <DialogTrigger asChild>
+                                        <Button variant="ghost" size="icon" className="h-8 w-8">
+                                            <Pencil className="h-4 w-4" />
+                                        </Button>
+                                    </DialogTrigger>
+                                    <DialogContent>
+                                        <DialogHeader>
+                                            <DialogTitle>Edit Expense</DialogTitle>
+                                            <DialogDescription>
+                                                Update the details of your expense here.
+                                            </DialogDescription>
+                                        </DialogHeader>
+                                        <EditExpenseForm expense={expense} friends={friends} updateExpense={updateExpense} onFinished={() => {
+                                          const closeButton = document.querySelector('[data-radix-dialog-close-button]');
+                                          if (closeButton instanceof HTMLElement) closeButton.click();
+                                        }} />
+                                    </DialogContent>
+                                </Dialog>
+                                <AlertDialog>
+                                    <AlertDialogTrigger asChild>
+                                        <Button variant="ghost" size="icon" className="h-8 w-8 hover:bg-destructive/20 hover:text-destructive">
+                                            <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                    </AlertDialogTrigger>
+                                    <AlertDialogContent>
+                                        <AlertDialogHeader>
+                                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                            <AlertDialogDescription>
+                                                This action cannot be undone. This will permanently delete the expense from the log.
+                                            </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                            <AlertDialogAction onClick={() => handleRemove(expense.id)}>Delete</AlertDialogAction>
+                                        </AlertDialogFooter>
+                                    </AlertDialogContent>
+                                </AlertDialog>
+                            </div>
+                          </div>
+                      </motion.li>
                     ))}
                 </ul>
               )}
