@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Slider } from '@/components/ui/slider';
 import { UsersIcon } from '../icons';
+import { Plus, Minus } from 'lucide-react';
 
 type FriendCountStepProps = {
   setFriendCount: (count: number) => void;
@@ -12,6 +13,16 @@ type FriendCountStepProps = {
 
 export function FriendCountStep({ setFriendCount }: FriendCountStepProps) {
   const [count, setCount] = useState(2);
+  const min = 2;
+  const max = 10;
+
+  const handleIncrement = () => {
+    setCount(prev => Math.min(max, prev + 1));
+  }
+
+  const handleDecrement = () => {
+    setCount(prev => Math.max(min, prev - 1));
+  }
 
   return (
     <div className="flex justify-center items-center">
@@ -24,12 +35,20 @@ export function FriendCountStep({ setFriendCount }: FriendCountStepProps) {
           <CardDescription>How many people are splitting the bill?</CardDescription>
         </CardHeader>
         <CardContent className="py-8">
-            <div className="flex justify-center items-center gap-4">
-                <span className="text-5xl font-bold font-headline text-primary w-24 text-center">{count}</span>
+            <div className="grid grid-cols-1 gap-6">
+                <div className="flex justify-center items-center gap-4">
+                    <Button variant="outline" size="icon" onClick={handleDecrement} disabled={count === min}>
+                        <Minus className="h-4 w-4" />
+                    </Button>
+                    <span className="text-5xl font-bold font-headline text-primary w-24 text-center">{count}</span>
+                    <Button variant="outline" size="icon" onClick={handleIncrement} disabled={count === max}>
+                        <Plus className="h-4 w-4" />
+                    </Button>
+                </div>
                 <Slider
-                    defaultValue={[count]}
-                    min={2}
-                    max={10}
+                    value={[count]}
+                    min={min}
+                    max={max}
                     step={1}
                     onValueChange={(value) => setCount(value[0])}
                     className="flex-1"
