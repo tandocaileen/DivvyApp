@@ -16,7 +16,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { CoinsIcon, HandHeartIcon, UsersIcon } from '../icons';
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from '../ui/separator';
-import { CheckCircle2, Copy, Pencil, Trash2, CheckSquare, Square } from 'lucide-react';
+import { CheckCircle2, Copy, Pencil, Trash2, CheckSquare, Square, HelpCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Dialog,
@@ -40,6 +40,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Checkbox } from '../ui/checkbox';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../ui/accordion';
 
 
 type ExpenseManagerProps = {
@@ -246,6 +247,33 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
           </ul>
         )}
       </div>
+      <Accordion type="single" collapsible className="w-full">
+        <AccordionItem value="item-1">
+          <AccordionTrigger>
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <HelpCircle className="h-4 w-4" />
+              How is this calculated?
+            </div>
+          </AccordionTrigger>
+          <AccordionContent>
+            <div className="prose prose-sm dark:prose-invert text-muted-foreground space-y-2">
+              <p>We use the "debt simplification" method to minimize payments:</p>
+              <ol className="list-decimal list-inside space-y-1">
+                <li>
+                  <strong>Calculate Balances:</strong> For each person, we find their balance: <br/>
+                  <code className="text-xs p-1 bg-muted rounded-sm">Total Paid - Total Shared = Balance</code>
+                </li>
+                <li>
+                  <strong>Identify Debtors & Creditors:</strong> People with a negative balance (debtors) owe money, and those with a positive balance (creditors) are owed money.
+                </li>
+                <li>
+                  <strong>Simplify Payments:</strong> We match debtors with creditors to clear all debts with the fewest possible transactions. For example, the person who owes the most pays the person who is owed the most until one of them is settled up.
+                </li>
+              </ol>
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
     </div>
   );
 }
