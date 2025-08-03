@@ -16,7 +16,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { CoinsIcon, HandHeartIcon, UsersIcon } from '../icons';
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from '../ui/separator';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type ExpenseManagerProps = {
@@ -34,6 +34,7 @@ const expenseSchema = z.object({
 
 function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses: Expense[] }) {
   const [transactions, setTransactions] = useState<{ from: string; to: string; amount: number; paid: boolean }[]>([]);
+  const { toast } = useToast();
 
   useEffect(() => {
     if (expenses.length === 0) {
@@ -102,6 +103,30 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
     newTransactions[index].paid = !newTransactions[index].paid;
     setTransactions(newTransactions);
   };
+
+  const getFriendName = (id: string) => friends.find(f => f.id === id)?.name || 'Someone';
+
+  const handleCopyBreakdown = () => {
+    if (navigator.clipboard) {
+      const breakdownText = transactions
+        .map(t => `${getFriendName(t.from)} pays ${getFriendName(t.to)}: ₱${t.amount.toFixed(2)}`)
+        .join('\n');
+
+      navigator.clipboard.writeText(breakdownText).then(() => {
+        toast({
+          title: "Breakdown Copied!",
+          description: "You can now paste the settlement details.",
+        });
+      }).catch(err => {
+        toast({
+          variant: "destructive",
+          title: "Oops!",
+          description: "Could not copy breakdown to clipboard.",
+        });
+        console.error('Failed to copy text: ', err);
+      });
+    }
+  };
   
   if (expenses.length === 0) {
     return (
@@ -114,8 +139,6 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
 
   const totalExpense = expenses.reduce((sum, exp) => sum + exp.amount, 0);
   const sharePerPerson = totalExpense / friends.length;
-
-  const getFriendName = (id: string) => friends.find(f => f.id === id)?.name || 'Someone';
 
   return (
     <div className="space-y-6">
@@ -130,7 +153,15 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
       </div>
       <Separator />
       <div>
-        <h3 className="text-lg font-semibold text-center mb-4">How to Settle Up</h3>
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="text-lg font-semibold text-center">How to Settle Up</h3>
+          {transactions.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={handleCopyBreakdown}>
+              <Copy className="mr-2 h-4 w-4" />
+              Copy Breakdown
+            </Button>
+          )}
+        </div>
         {transactions.length === 0 ? (
           <div className="text-center text-muted-foreground p-4 bg-accent/50 rounded-lg">
             <p className="font-medium text-lg">Everyone is settled up! 🎉</p>
