@@ -28,7 +28,8 @@ export function NameCollectionStep({ friends, setFriends }: NameCollectionStepPr
   }, [currentFriendIndex]);
 
   const handleNextFriend = () => {
-    if (currentName.trim() === '') {
+    const trimmedName = currentName.trim();
+    if (trimmedName === '') {
       toast({
         variant: "destructive",
         title: "Who's this?",
@@ -37,7 +38,16 @@ export function NameCollectionStep({ friends, setFriends }: NameCollectionStepPr
       return;
     }
 
-    const newNames = [...names, currentName.trim()];
+    if (names.map(name => name.toLowerCase()).includes(trimmedName.toLowerCase())) {
+      toast({
+        variant: "destructive",
+        title: "Duplicate Name",
+        description: `"${trimmedName}" has already been added. Please enter a unique name.`,
+      });
+      return;
+    }
+
+    const newNames = [...names, trimmedName];
     setNames(newNames);
     setCurrentName('');
 
