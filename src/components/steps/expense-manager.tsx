@@ -63,15 +63,17 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
   const [transactions, setTransactions] = useState<{ from: string; to: string; amount: number; paid: boolean }[]>([]);
   const { toast } = useToast();
   const [totalExpense, setTotalExpense] = useState(0);
+  const [balances, setBalances] = useState(new Map<string, number>());
 
   useEffect(() => {
     if (friends.length === 0) {
       setTransactions([]);
+      setBalances(new Map());
       return;
     }
 
-    const balances = new Map<string, number>();
-    friends.forEach(friend => balances.set(friend.id, 0));
+    const newBalances = new Map<string, number>();
+    friends.forEach(friend => newBalances.set(friend.id, 0));
 
     let currentTotalExpense = 0;
     expenses.forEach(expense => {
@@ -79,22 +81,23 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
       const sharePerPerson = expense.amount / expense.sharedWith.length;
       
       // Credit the payer
-      balances.set(expense.paidBy, (balances.get(expense.paidBy) || 0) + expense.amount);
+      newBalances.set(expense.paidBy, (newBalances.get(expense.paidBy) || 0) + expense.amount);
       
       // Debit the sharers
       expense.sharedWith.forEach(friendId => {
-        balances.set(friendId, (balances.get(friendId) || 0) - sharePerPerson);
+        newBalances.set(friendId, (newBalances.get(friendId) || 0) - sharePerPerson);
       });
     });
     setTotalExpense(currentTotalExpense);
+    setBalances(newBalances);
 
     const debtors = friends
-      .filter(f => (balances.get(f.id) || 0) < -0.01)
-      .map(f => ({ id: f.id, name: f.name, amount: balances.get(f.id) || 0 }));
+      .filter(f => (newBalances.get(f.id) || 0) < -0.01)
+      .map(f => ({ id: f.id, name: f.name, amount: newBalances.get(f.id) || 0 }));
     
     const creditors = friends
-      .filter(f => (balances.get(f.id) || 0) > 0.01)
-      .map(f => ({ id: f.id, name: f.name, amount: balances.get(f.id) || 0 }));
+      .filter(f => (newBalances.get(f.id) || 0) > 0.01)
+      .map(f => ({ id: f.id, name: f.name, amount: newBalances.get(f.id) || 0 }));
 
     const newTransactions: { from: string; to: string; amount: number; paid: boolean }[] = [];
 
@@ -177,6 +180,18 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
     }
   };
   
+  const getTotalsPaid = (friendId: string) => {
+    return expenses
+      .filter(e => e.paidBy === friendId)
+      .reduce((sum, e) => sum + e.amount, 0);
+  };
+
+  const getTotalShare = (friendId: string) => {
+    return expenses
+      .filter(e => e.sharedWith.includes(friendId))
+      .reduce((sum, e) => sum + (e.amount / e.sharedWith.length), 0);
+  };
+  
   if (expenses.length === 0) {
     return (
       <div className="text-center text-muted-foreground py-10">
@@ -256,20 +271,48 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
             </div>
           </AccordionTrigger>
           <AccordionContent>
-            <div className="prose prose-sm dark:prose-invert text-muted-foreground space-y-2">
-              <p>We use the "debt simplification" method to minimize payments:</p>
-              <ol className="list-decimal list-inside space-y-1">
-                <li>
-                  <strong>Calculate Balances:</strong> For each person, we find their balance: <br/>
-                  <code className="text-xs p-1 bg-muted rounded-sm">Total Paid - Total Shared = Balance</code>
-                </li>
-                <li>
-                  <strong>Identify Debtors & Creditors:</strong> People with a negative balance (debtors) owe money, and those with a positive balance (creditors) are owed money.
-                </li>
-                <li>
-                  <strong>Simplify Payments:</strong> We match debtors with creditors to clear all debts with the fewest possible transactions. For example, the person who owes the most pays the person who is owed the most until one of them is settled up.
-                </li>
-              </ol>
+            <div className="prose prose-sm dark:prose-invert text-muted-foreground space-y-4">
+              <p>We use the "debt simplification" method to ensure everyone pays their fair share with the fewest number of transactions.</p>
+              
+              <div>
+                <h4 className="font-semibold text-foreground mb-2">Step 1: Calculate Individual Balances</h4>
+                <p>First, we determine each person's balance based on what they paid versus what they should have paid (their share).</p>
+                <code className="text-xs p-1 bg-muted rounded-sm block my-2 text-center">Balance = Total Amount Paid - Total Share Owed</code>
+                <ul className="space-y-2 text-xs">
+                  {friends.map(friend => {
+                    const totalPaid = getTotalsPaid(friend.id);
+                    const totalShare = getTotalShare(friend.id);
+                    const balance = balances.get(friend.id) || 0;
+                    return (
+                      <li key={friend.id} className="p-2 bg-muted/50 rounded-md">
+                        <p className="font-bold text-foreground">{friend.name}</p>
+                        <div className="flex justify-between"><span>Total Paid:</span> <span>₱{totalPaid.toFixed(2)}</span></div>
+                        <div className="flex justify-between"><span>Total Share:</span> <span>- ₱{totalShare.toFixed(2)}</span></div>
+                        <Separator className="my-1 bg-border" />
+                        <div className={`flex justify-between font-bold ${balance > 0 ? 'text-green-400' : balance < 0 ? 'text-red-400' : ''}`}>
+                          <span>Balance:</span>
+                          <span>{balance >= 0 ? `₱${balance.toFixed(2)}` : `-₱${Math.abs(balance).toFixed(2)}`}</span>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+
+              <div>
+                <h4 className="font-semibold text-foreground mb-2">Step 2: Identify Who Owes and Who is Owed</h4>
+                <p>
+                  A positive balance means the person is a <strong className="text-green-400">creditor</strong> (they are owed money). A negative balance means they are a <strong className="text-red-400">debtor</strong> (they owe money).
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-semibold text-foreground mb-2">Step 3: Simplify the Payments</h4>
+                <p>
+                  Finally, we calculate the most direct way to settle all debts. The algorithm matches the largest debtor with the largest creditor, transferring money until one of them is settled. This process repeats until all balances are zero, resulting in the minimal number of payments shown above.
+                </p>
+              </div>
+
             </div>
           </AccordionContent>
         </AccordionItem>
