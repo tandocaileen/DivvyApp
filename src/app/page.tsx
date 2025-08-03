@@ -7,6 +7,7 @@ import { ExpenseManager } from '@/components/steps/expense-manager';
 import { LogoIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { AnimatePresence, motion } from 'framer-motion';
+import { InteractiveBackground } from '@/components/interactive-background';
 
 export type Friend = {
   id: string;
@@ -53,8 +54,9 @@ export default function Home() {
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-4 sm:p-8 bg-gradient-to-br from-background via-rose-50 to-accent/20">
-      <div className="w-full max-w-7xl mx-auto">
+    <main className="relative flex min-h-screen flex-col items-center justify-center p-4 sm:p-8 overflow-hidden">
+      <InteractiveBackground />
+      <div className="w-full max-w-7xl mx-auto z-10">
         <header className="flex justify-between items-center w-full mb-8">
             <div className="flex items-center gap-3">
                 <div className="bg-white rounded-full p-2 shadow-md">
@@ -65,7 +67,7 @@ export default function Home() {
                 </h1>
             </div>
             {step > 1 && (
-              <Button variant="ghost" onClick={handleBack} className="transition-all hover:bg-white/20">Back</Button>
+              <Button variant="ghost" onClick={handleBack} className="transition-all hover:bg-white/20 text-white">Back</Button>
             )}
         </header>
 
