@@ -100,10 +100,10 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
       <div className="text-center">
         <p className="text-muted-foreground">Total Expenses</p>
         <p className="text-4xl font-bold font-headline text-primary">
-          ${totalExpense.toFixed(2)}
+          ₱{totalExpense.toFixed(2)}
         </p>
         <p className="text-muted-foreground mt-2">
-          That's ${sharePerPerson.toFixed(2)} per person.
+          That's ₱{sharePerPerson.toFixed(2)} per person.
         </p>
       </div>
       <Separator />
@@ -129,7 +129,7 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
                   <span>pays</span>
                   <span className="font-medium text-primary">{getFriendName(t.to)}</span>
                 </div>
-                <span className="font-bold text-lg text-primary">${t.amount.toFixed(2)}</span>
+                <span className="font-bold text-lg text-primary">₱{t.amount.toFixed(2)}</span>
               </motion.li>
             ))}
           </ul>
@@ -154,7 +154,7 @@ export function ExpenseManager({ friends, expenses, addExpense, reset }: Expense
     addExpense(data);
     toast({
       title: "Expense Added! 💖",
-      description: `${data.description} for $${data.amount} has been added.`,
+      description: `${data.description} for ₱${data.amount} has been added.`,
     });
     resetForm();
   };
@@ -185,7 +185,7 @@ export function ExpenseManager({ friends, expenses, addExpense, reset }: Expense
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="amount">Amount ($)</Label>
+                  <Label htmlFor="amount">Amount (₱)</Label>
                   <Controller
                     name="amount"
                     control={control}
@@ -248,7 +248,7 @@ export function ExpenseManager({ friends, expenses, addExpense, reset }: Expense
                                 <p className="font-medium">{expense.description}</p>
                                 <p className="text-sm text-muted-foreground">Paid by {getFriendName(expense.paidBy)}</p>
                             </div>
-                            <p className="font-bold text-primary">${expense.amount.toFixed(2)}</p>
+                            <p className="font-bold text-primary">₱{expense.amount.toFixed(2)}</p>
                         </motion.li>
                     ))}
                 </ul>
