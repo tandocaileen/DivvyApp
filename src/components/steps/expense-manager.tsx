@@ -288,6 +288,19 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
                         <p className="font-bold text-foreground">{friend.name}</p>
                         <div className="flex justify-between"><span>Total Paid:</span> <span>₱{totalPaid.toFixed(2)}</span></div>
                         <div className="flex justify-between"><span>Total Share:</span> <span>- ₱{totalShare.toFixed(2)}</span></div>
+                        
+                        <div className="pl-4 mt-1 border-l-2 border-dashed border-border/50">
+                          {expenses.filter(e => e.sharedWith.includes(friend.id)).map(expense => {
+                            const share = expense.amount / expense.sharedWith.length;
+                            return (
+                              <div key={expense.id} className="flex justify-between text-muted-foreground">
+                                <span>- {expense.description}:</span>
+                                <span>₱{share.toFixed(2)}</span>
+                              </div>
+                            )
+                          })}
+                        </div>
+                        
                         <Separator className="my-1 bg-border" />
                         <div className={`flex justify-between font-bold ${balance > 0 ? 'text-green-400' : balance < 0 ? 'text-red-400' : ''}`}>
                           <span>Balance:</span>
