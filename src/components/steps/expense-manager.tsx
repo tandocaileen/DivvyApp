@@ -492,7 +492,7 @@ export function ExpenseManager({ friends, expenses, addExpense, updateExpense, r
                         initial={{ opacity: 0, y: -10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.3, delay: i * 0.05 }}
-                        className="flex justify-between items-center bg-accent/30 p-3 rounded-lg group"
+                        className="flex justify-between items-center bg-accent/30 p-3 rounded-lg"
                       >
                           <div className="flex-1 overflow-hidden">
                               <p className="font-medium truncate">{expense.description}</p>
@@ -500,7 +500,7 @@ export function ExpenseManager({ friends, expenses, addExpense, updateExpense, r
                           </div>
                           <div className="flex items-center gap-2 ml-4">
                             <p className="font-bold text-primary">₱{expense.amount.toFixed(2)}</p>
-                            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <div className="flex items-center gap-1 transition-opacity">
                                 <Dialog>
                                     <DialogTrigger asChild>
                                         <Button variant="ghost" size="icon" className="h-8 w-8">
