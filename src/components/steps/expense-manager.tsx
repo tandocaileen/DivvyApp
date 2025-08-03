@@ -137,14 +137,26 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
 
   const handleCopyBreakdown = () => {
     if (navigator.clipboard) {
-      const breakdownText = transactions
-        .map(t => `${getFriendName(t.from)} pays ${getFriendName(t.to)}: ₱${t.amount.toFixed(2)}`)
-        .join('\n');
+      const expenseLogText = expenses.length > 0 
+        ? "--- Expense Log ---\n" + expenses
+            .map(e => `${e.description} (₱${e.amount.toFixed(2)}) - Paid by ${getFriendName(e.paidBy)}`)
+            .join('\n')
+        : "";
+
+      const settlementText = transactions.length > 0 
+        ? "--- How to Settle Up ---\n" + transactions
+            .map(t => `${getFriendName(t.from)} pays ${getFriendName(t.to)}: ₱${t.amount.toFixed(2)}`)
+            .join('\n')
+        : "--- Everyone is settled up! ---";
+      
+      const totalText = `\n--- Total Expenses: ₱${totalExpense.toFixed(2)} ---`;
+      
+      const breakdownText = [expenseLogText, settlementText, totalText].filter(Boolean).join('\n\n');
 
       navigator.clipboard.writeText(breakdownText).then(() => {
         toast({
           title: "Breakdown Copied!",
-          description: "You can now paste the settlement details.",
+          description: "You can now paste the full summary.",
         });
       }).catch(err => {
         toast({
@@ -500,7 +512,7 @@ export function ExpenseManager({ friends, expenses, addExpense, updateExpense, r
                           </div>
                           <div className="flex items-center gap-2 ml-4">
                             <p className="font-bold text-primary">₱{expense.amount.toFixed(2)}</p>
-                            <div className="flex items-center gap-1 transition-opacity">
+                            <div className="flex items-center gap-1">
                                 <Dialog>
                                     <DialogTrigger asChild>
                                         <Button variant="ghost" size="icon" className="h-8 w-8">
