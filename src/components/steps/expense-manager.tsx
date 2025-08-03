@@ -1,7 +1,7 @@
 'use client';
 
 import type { Friend, Expense } from '@/app/page';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -16,6 +16,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { CoinsIcon, HandHeartIcon, UsersIcon } from '../icons';
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from '../ui/separator';
+import { CheckCircle2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 type ExpenseManagerProps = {
   friends: Friend[];
@@ -31,6 +33,76 @@ const expenseSchema = z.object({
 });
 
 function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses: Expense[] }) {
+  const [transactions, setTransactions] = useState<{ from: string; to: string; amount: number; paid: boolean }[]>([]);
+
+  useEffect(() => {
+    if (expenses.length === 0) {
+      setTransactions([]);
+      return;
+    }
+
+    const totalExpense = expenses.reduce((sum, exp) => sum + exp.amount, 0);
+    const numFriends = friends.length;
+    const sharePerPerson = totalExpense / numFriends;
+
+    const balances = new Map<string, number>();
+    friends.forEach(friend => balances.set(friend.id, 0));
+    expenses.forEach(expense => {
+      balances.set(expense.paidBy, (balances.get(expense.paidBy) || 0) + expense.amount);
+    });
+
+    const finalBalances = new Map<string, number>();
+    friends.forEach(friend => {
+      const paid = balances.get(friend.id) || 0;
+      finalBalances.set(friend.id, paid - sharePerPerson);
+    });
+
+    const debtors = friends
+      .filter(f => (finalBalances.get(f.id) || 0) < -0.01)
+      .map(f => ({ ...f, amount: finalBalances.get(f.id) || 0 }));
+    
+    const creditors = friends
+      .filter(f => (finalBalances.get(f.id) || 0) > 0.01)
+      .map(f => ({ ...f, amount: finalBalances.get(f.id) || 0 }));
+
+    const newTransactions: { from: string; to: string; amount: number; paid: boolean }[] = [];
+
+    let debtorIndex = 0;
+    let creditorIndex = 0;
+
+    while (debtorIndex < debtors.length && creditorIndex < creditors.length) {
+      const debtor = debtors[debtorIndex];
+      const creditor = creditors[creditorIndex];
+      const amountToTransfer = Math.min(-debtor.amount, creditor.amount);
+
+      if (amountToTransfer > 0.01) {
+        newTransactions.push({
+          from: debtor.id,
+          to: creditor.id,
+          amount: amountToTransfer,
+          paid: false,
+        });
+
+        debtor.amount += amountToTransfer;
+        creditor.amount -= amountToTransfer;
+      }
+
+      if (Math.abs(debtor.amount) < 0.01) {
+        debtorIndex++;
+      }
+      if (Math.abs(creditor.amount) < 0.01) {
+        creditorIndex++;
+      }
+    }
+    setTransactions(newTransactions);
+  }, [friends, expenses]);
+
+  const handleMarkAsPaid = (index: number) => {
+    const newTransactions = [...transactions];
+    newTransactions[index].paid = !newTransactions[index].paid;
+    setTransactions(newTransactions);
+  };
+  
   if (expenses.length === 0) {
     return (
       <div className="text-center text-muted-foreground py-10">
@@ -41,57 +113,7 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
   }
 
   const totalExpense = expenses.reduce((sum, exp) => sum + exp.amount, 0);
-  const numFriends = friends.length;
-  const sharePerPerson = totalExpense / numFriends;
-
-  const balances = new Map<string, number>();
-  friends.forEach(friend => balances.set(friend.id, 0));
-  expenses.forEach(expense => {
-    balances.set(expense.paidBy, (balances.get(expense.paidBy) || 0) + expense.amount);
-  });
-
-  const finalBalances = new Map<string, number>();
-  friends.forEach(friend => {
-    const paid = balances.get(friend.id) || 0;
-    finalBalances.set(friend.id, paid - sharePerPerson);
-  });
-
-  const debtors = friends
-    .filter(f => (finalBalances.get(f.id) || 0) < -0.01)
-    .map(f => ({ ...f, amount: finalBalances.get(f.id) || 0 }));
-  
-  const creditors = friends
-    .filter(f => (finalBalances.get(f.id) || 0) > 0.01)
-    .map(f => ({ ...f, amount: finalBalances.get(f.id) || 0 }));
-
-  const transactions: { from: string; to: string; amount: number }[] = [];
-
-  let debtorIndex = 0;
-  let creditorIndex = 0;
-
-  while (debtorIndex < debtors.length && creditorIndex < creditors.length) {
-    const debtor = debtors[debtorIndex];
-    const creditor = creditors[creditorIndex];
-    const amountToTransfer = Math.min(-debtor.amount, creditor.amount);
-
-    if (amountToTransfer > 0.01) {
-      transactions.push({
-        from: debtor.id,
-        to: creditor.id,
-        amount: amountToTransfer,
-      });
-
-      debtor.amount += amountToTransfer;
-      creditor.amount -= amountToTransfer;
-    }
-
-    if (Math.abs(debtor.amount) < 0.01) {
-      debtorIndex++;
-    }
-    if (Math.abs(creditor.amount) < 0.01) {
-      creditorIndex++;
-    }
-  }
+  const sharePerPerson = totalExpense / friends.length;
 
   const getFriendName = (id: string) => friends.find(f => f.id === id)?.name || 'Someone';
 
@@ -122,14 +144,30 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.3, delay: i * 0.1 }}
-                className="flex items-center justify-between bg-background p-3 rounded-lg shadow-sm border"
+                className={cn(
+                  "flex items-center justify-between bg-background p-3 rounded-lg shadow-sm border transition-all",
+                  t.paid && "bg-green-500/10 border-green-500/30"
+                )}
               >
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-primary">{getFriendName(t.from)}</span>
-                  <span>pays</span>
-                  <span className="font-medium text-primary">{getFriendName(t.to)}</span>
+                <div className="flex items-center gap-3">
+                  <div className="flex-grow">
+                    <div className="flex items-center gap-2 text-sm sm:text-base">
+                      <span className={cn("font-medium text-primary", t.paid && "line-through text-muted-foreground")}>{getFriendName(t.from)}</span>
+                      <span className={cn(t.paid && "line-through text-muted-foreground")}>pays</span>
+                      <span className={cn("font-medium text-primary", t.paid && "line-through text-muted-foreground")}>{getFriendName(t.to)}</span>
+                    </div>
+                    <span className={cn("font-bold text-lg text-primary", t.paid && "line-through text-muted-foreground")}>₱{t.amount.toFixed(2)}</span>
+                  </div>
                 </div>
-                <span className="font-bold text-lg text-primary">₱{t.amount.toFixed(2)}</span>
+                <Button 
+                  size="sm" 
+                  variant={t.paid ? "ghost" : "outline"}
+                  onClick={() => handleMarkAsPaid(i)}
+                  className={cn(t.paid && "text-green-500 hover:bg-green-500/20 hover:text-green-600")}
+                >
+                  <CheckCircle2 className="mr-2 h-4 w-4" />
+                  {t.paid ? "Paid" : "Mark Paid"}
+                </Button>
               </motion.li>
             ))}
           </ul>
