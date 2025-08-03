@@ -48,8 +48,11 @@ export default function Home() {
   };
   
   const handleBack = () => {
-    if (step > 1) {
-      setStep(step - 1);
+    if (step === 2) {
+      setStep(1);
+    } else if (step === 3) {
+      setStep(1); // Go back to friend count from expense manager
+      setExpenses([]); // Also reset expenses
     }
   };
 
