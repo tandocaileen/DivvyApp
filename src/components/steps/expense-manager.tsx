@@ -134,12 +134,19 @@ function SettlementSummary({ friends, expenses }: { friends: Friend[], expenses:
   };
 
   const getFriendName = (id: string) => friends.find(f => f.id === id)?.name || 'Someone';
+  
+  const getSharedWithText = (expense: Expense) => {
+    if (expense.sharedWith.length === friends.length) {
+      return 'all';
+    }
+    return expense.sharedWith.map(getFriendName).join(', ');
+  };
 
   const handleCopyBreakdown = () => {
     if (navigator.clipboard) {
       const expenseLogText = expenses.length > 0 
         ? "--- Expense Log ---\n" + expenses
-            .map(e => `${e.description} (₱${e.amount.toFixed(2)}) - Paid by ${getFriendName(e.paidBy)}`)
+            .map(e => `${e.description} (₱${e.amount.toFixed(2)}) - Paid by ${getFriendName(e.paidBy)} for ${getSharedWithText(e)}`)
             .join('\n')
         : "";
 
@@ -385,6 +392,13 @@ export function ExpenseManager({ friends, expenses, addExpense, updateExpense, r
     setValue('sharedWith', isAllSelected ? [] : allFriendIds, { shouldValidate: true });
   }
 
+  const getSharedWithText = (expense: Expense) => {
+    if (expense.sharedWith.length === friends.length) {
+      return 'all';
+    }
+    return expense.sharedWith.map(id => getFriendName(id)).join(', ');
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
       <div className="space-y-8">
@@ -508,7 +522,9 @@ export function ExpenseManager({ friends, expenses, addExpense, updateExpense, r
                       >
                           <div className="flex-1 overflow-hidden">
                               <p className="font-medium truncate">{expense.description}</p>
-                              <p className="text-sm text-muted-foreground">Paid by {getFriendName(expense.paidBy)} for {expense.sharedWith.length} people</p>
+                              <p className="text-sm text-muted-foreground truncate">
+                                Paid by {getFriendName(expense.paidBy)} for {getSharedWithText(expense)}
+                              </p>
                           </div>
                           <div className="flex items-center gap-2 ml-4">
                             <p className="font-bold text-primary">₱{expense.amount.toFixed(2)}</p>
